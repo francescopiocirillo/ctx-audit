@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ctx-audit"
+version = "0.1.0"
+description = "Deterministic CLI to measure chunk utilization, position drop-off, and context waste in RAG JSONL traces."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Francesco Pio Cirillo" }]
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+ctx-audit = "ctx_audit.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/francescopiocirillo/ctx-audit"
+Repository = "https://github.com/francescopiocirillo/ctx-audit"
+
+[tool.setuptools.packages.find]
+include = ["ctx_audit*"]
