@@ -1,0 +1,275 @@
+{
+  "dataset": "galileo-ai/ragbench",
+  "license": "CC-BY-4.0",
+  "split": "test",
+  "subsets": [
+    "msmarco",
+    "techqa",
+    "expertqa",
+    "delucionqa"
+  ],
+  "dup_threshold": 0.85,
+  "util_threshold": 0.18,
+  "pooled": {
+    "num_traces": 1124,
+    "total_chunks": 6423,
+    "mean_chunks_per_trace": 5.71,
+    "chunk_utilization_rate": 0.520629,
+    "context_waste_ratio": 0.409548,
+    "duplicate_chunk_rate": 0.048108,
+    "mean_prompt_tokens": 2242.5,
+    "mean_wasted_tokens": 892.1,
+    "projected_wasted_tokens_per_10k": 8920872,
+    "audit_seconds": 6.445,
+    "position_drop_curve": {
+      "1": 0.6228,
+      "2": 0.5555,
+      "3": 0.5159,
+      "4": 0.4939,
+      "5": 0.4541,
+      "6": 0.4817,
+      "7": 0.4764,
+      "8": 0.5192,
+      "9": 0.4304,
+      "10": 0.4512,
+      "11": 0.0,
+      "12": 0.2,
+      "13": 0.2,
+      "14": 0.0,
+      "15": 0.0,
+      "16": 0.0
+    },
+    "position_counts": {
+      "1": 1124,
+      "2": 1100,
+      "3": 1070,
+      "4": 826,
+      "5": 784,
+      "6": 438,
+      "7": 403,
+      "8": 339,
+      "9": 230,
+      "10": 82,
+      "11": 10,
+      "12": 5,
+      "13": 5,
+      "14": 3,
+      "15": 3,
+      "16": 1
+    },
+    "ragbench_gt_agreement": {
+      "accuracy": 0.7305,
+      "precision": 0.6498,
+      "recall": 0.7951,
+      "f1": 0.7152,
+      "tp": 2173,
+      "fp": 1171,
+      "fn": 560,
+      "tn": 2519
+    },
+    "adherence_split": {
+      "adherent_count": 818,
+      "adherent_mean_cur": 0.6,
+      "non_adherent_count": 306,
+      "non_adherent_mean_cur": 0.4433
+    }
+  },
+  "by_subset": {
+    "msmarco": {
+      "num_traces": 423,
+      "total_chunks": 3487,
+      "mean_chunks_per_trace": 8.24,
+      "chunk_utilization_rate": 0.514196,
+      "context_waste_ratio": 0.474594,
+      "duplicate_chunk_rate": 0.038715,
+      "mean_prompt_tokens": 858.5,
+      "mean_wasted_tokens": 389.0,
+      "projected_wasted_tokens_per_10k": 3890047,
+      "audit_seconds": 1.79,
+      "position_drop_curve": {
+        "1": 0.5461,
+        "2": 0.5296,
+        "3": 0.5225,
+        "4": 0.519,
+        "5": 0.4904,
+        "6": 0.5,
+        "7": 0.5,
+        "8": 0.5411,
+        "9": 0.4507,
+        "10": 0.5211
+      },
+      "position_counts": {
+        "1": 423,
+        "2": 423,
+        "3": 423,
+        "4": 420,
+        "5": 418,
+        "6": 404,
+        "7": 376,
+        "8": 316,
+        "9": 213,
+        "10": 71
+      },
+      "ragbench_gt_agreement": {
+        "accuracy": 0.7577,
+        "precision": 0.7111,
+        "recall": 0.7959,
+        "f1": 0.7511,
+        "tp": 1275,
+        "fp": 518,
+        "fn": 327,
+        "tn": 1367
+      },
+      "adherence_split": {
+        "adherent_count": 368,
+        "adherent_mean_cur": 0.5296,
+        "non_adherent_count": 55,
+        "non_adherent_mean_cur": 0.4523
+      }
+    },
+    "techqa": {
+      "num_traces": 314,
+      "total_chunks": 1570,
+      "mean_chunks_per_trace": 5.0,
+      "chunk_utilization_rate": 0.487261,
+      "context_waste_ratio": 0.455543,
+      "duplicate_chunk_rate": 0.06242,
+      "mean_prompt_tokens": 4828.9,
+      "mean_wasted_tokens": 2147.0,
+      "projected_wasted_tokens_per_10k": 21469713,
+      "audit_seconds": 3.407,
+      "position_drop_curve": {
+        "1": 0.5764,
+        "2": 0.5287,
+        "3": 0.4331,
+        "4": 0.4809,
+        "5": 0.4172
+      },
+      "position_counts": {
+        "1": 314,
+        "2": 314,
+        "3": 314,
+        "4": 314,
+        "5": 314
+      },
+      "ragbench_gt_agreement": {
+        "accuracy": 0.6541,
+        "precision": 0.3516,
+        "recall": 0.8513,
+        "f1": 0.4977,
+        "tp": 269,
+        "fp": 496,
+        "fn": 47,
+        "tn": 758
+      },
+      "adherence_split": {
+        "adherent_count": 183,
+        "adherent_mean_cur": 0.5301,
+        "non_adherent_count": 131,
+        "non_adherent_mean_cur": 0.4275
+      }
+    },
+    "expertqa": {
+      "num_traces": 203,
+      "total_chunks": 814,
+      "mean_chunks_per_trace": 4.01,
+      "chunk_utilization_rate": 0.454545,
+      "context_waste_ratio": 0.270027,
+      "duplicate_chunk_rate": 0.009828,
+      "mean_prompt_tokens": 2218.5,
+      "mean_wasted_tokens": 583.8,
+      "projected_wasted_tokens_per_10k": 5838374,
+      "audit_seconds": 1.081,
+      "position_drop_curve": {
+        "1": 0.5813,
+        "2": 0.5196,
+        "3": 0.5168,
+        "4": 0.4239,
+        "5": 0.3846,
+        "6": 0.2647,
+        "7": 0.1481,
+        "8": 0.2174,
+        "9": 0.1765,
+        "10": 0.0,
+        "11": 0.0,
+        "12": 0.2,
+        "13": 0.2,
+        "14": 0.0,
+        "15": 0.0,
+        "16": 0.0
+      },
+      "position_counts": {
+        "1": 203,
+        "2": 179,
+        "3": 149,
+        "4": 92,
+        "5": 52,
+        "6": 34,
+        "7": 27,
+        "8": 23,
+        "9": 17,
+        "10": 11,
+        "11": 10,
+        "12": 5,
+        "13": 5,
+        "14": 3,
+        "15": 3,
+        "16": 1
+      },
+      "ragbench_gt_agreement": {
+        "accuracy": 0.7617,
+        "precision": 0.8108,
+        "recall": 0.7075,
+        "f1": 0.7557,
+        "tp": 300,
+        "fp": 70,
+        "fn": 124,
+        "tn": 320
+      },
+      "adherence_split": {
+        "adherent_count": 95,
+        "adherent_mean_cur": 0.7285,
+        "non_adherent_count": 108,
+        "non_adherent_mean_cur": 0.4237
+      }
+    },
+    "delucionqa": {
+      "num_traces": 184,
+      "total_chunks": 552,
+      "mean_chunks_per_trace": 3.0,
+      "chunk_utilization_rate": 0.753623,
+      "context_waste_ratio": 0.248827,
+      "duplicate_chunk_rate": 0.123188,
+      "mean_prompt_tokens": 1037.0,
+      "mean_wasted_tokens": 247.2,
+      "projected_wasted_tokens_per_10k": 2472228,
+      "audit_seconds": 0.299,
+      "position_drop_curve": {
+        "1": 0.9239,
+        "2": 0.6957,
+        "3": 0.6413
+      },
+      "position_counts": {
+        "1": 184,
+        "2": 184,
+        "3": 184
+      },
+      "ragbench_gt_agreement": {
+        "accuracy": 0.7301,
+        "precision": 0.7909,
+        "recall": 0.8414,
+        "f1": 0.8154,
+        "tp": 329,
+        "fp": 87,
+        "fn": 62,
+        "tn": 74
+      },
+      "adherence_split": {
+        "adherent_count": 172,
+        "adherent_mean_cur": 0.7539,
+        "non_adherent_count": 12,
+        "non_adherent_mean_cur": 0.75
+      }
+    }
+  }
+}
