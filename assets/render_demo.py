@@ -372,12 +372,12 @@ def render() -> None:
                         b_shift = (1.0 - ba) * 10.0
                         ax.add_patch(
                             FancyBboxPatch(
-                                (1084, 246 + b_shift), 136, 30, boxstyle="round,pad=0.2,rounding_size=6",
+                                (1054, 246 + b_shift), 148, 30, boxstyle="round,pad=0.2,rounding_size=6",
                                 facecolor="#1e1b4b", edgecolor=PURPLE, linewidth=1.4, alpha=ba,
                             )
                         )
                         ax.text(
-                            1152, 261 + b_shift, f"+{adh_gap:.1f} pp gap",
+                            1128, 261 + b_shift, f"+{adh_gap:.1f} pp gap",
                             color=PURPLE, fontsize=11, fontweight="bold", ha="center", va="center", alpha=ba,
                         )
 
