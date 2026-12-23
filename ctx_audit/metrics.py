@@ -89,36 +89,96 @@ def chunk_similarity(text_a: str, text_b: str) -> float:
     return min(1.0, dot / (na * nb))
 
 
+_SENT_RE = re.compile(r"[.!?\n]+")
+
+
+def _sliding_window_support(
+    c_toks: list[str],
+    r_weights: dict[str, float],
+    win: int,
+) -> float:
+    """Compute max weighted response-token recall within any contiguous chunk window."""
+    total_w = sum(r_weights.values())
+    if total_w <= 0.0:
+        return 0.0
+    if len(c_toks) <= win:
+        c_set = set(c_toks)
+        return sum(w for tok, w in r_weights.items() if tok in c_set) / total_w
+
+    counts: Counter[str] = Counter()
+    cur_w = 0.0
+    best_w = 0.0
+    for i, tok in enumerate(c_toks):
+        if tok in r_weights:
+            if counts[tok] == 0:
+                cur_w += r_weights[tok]
+            counts[tok] += 1
+        if i >= win:
+            old = c_toks[i - win]
+            if old in r_weights:
+                counts[old] -= 1
+                if counts[old] == 0:
+                    cur_w -= r_weights[old]
+        if cur_w > best_w:
+            best_w = cur_w
+    return best_w / total_w
+
+
 def lexical_grounding_score(
     chunk_text: str,
     response_text: str,
     idf: dict[str, float] | None = None,
+    *,
+    query_text: str | None = None,
 ) -> float:
-    """Score how strongly a chunk grounds a generated response via TF-IDF and n-gram overlap."""
+    """Score how strongly a chunk grounds answer-specific content in a response.
+
+    Excludes query tokens so chunks that merely echo the user question are not
+    credited, and uses a bounded sliding window instead of a full-chunk token set
+    to prevent long boilerplate passages from inflating recall.
+    """
     c_toks = _content_tokens(chunk_text)
-    r_toks = _content_tokens(response_text)
-    if not c_toks or not r_toks:
+    r_toks_all = _content_tokens(response_text)
+    if not c_toks or not r_toks_all:
         return 0.0
-    local_idf = idf if idf is not None else _build_idf([c_toks, r_toks])
+
+    q_set = set(_content_tokens(query_text)) if query_text else set()
+    r_novel = [tok for tok in r_toks_all if tok not in q_set]
+    if not r_novel:
+        return 0.0
+
+    local_idf = idf if idf is not None else _build_idf([c_toks, r_novel])
     c_vec = _tfidf_vector(c_toks, local_idf)
-    r_vec = _tfidf_vector(r_toks, local_idf)
+    r_vec = _tfidf_vector(r_novel, local_idf)
     cos_sim = _cosine_similarity(c_vec, r_vec)
 
-    c_set = set(c_toks)
-    total_r_weight = sum(r_vec.values())
-    supported_weight = sum(w for tok, w in r_vec.items() if tok in c_set)
-    resp_support = (supported_weight / total_r_weight) if total_r_weight > 0.0 else 0.0
+    win_full = max(40, min(120, len(r_novel) * 2))
+    full_win_sup = _sliding_window_support(c_toks, r_vec, win_full)
 
-    r_bi = _bigrams(r_toks)
-    if r_bi:
-        c_bi = set(_bigrams(c_toks))
-        bi_support = sum(1 for bg in r_bi if bg in c_bi) / len(r_bi)
-    else:
-        bi_support = 0.0
+    c_bi = set(_bigrams(c_toks))
+    r_bi = [bg for bg in _bigrams(r_toks_all) if (bg[0] not in q_set or bg[1] not in q_set)]
+    bi_support = (sum(1 for bg in r_bi if bg in c_bi) / len(r_bi)) if r_bi else 0.0
 
-    score = 0.45 * cos_sim + 0.40 * resp_support + 0.15 * bi_support
-    return max(0.0, min(1.0, score))
+    # For multi-sentence answers, also score best sentence-level local grounding
+    sents = [s.strip() for s in _SENT_RE.split(response_text) if s.strip()]
+    best_sent_score = 0.0
+    if len(sents) > 1:
+        for sent in sents:
+            s_all = _content_tokens(sent)
+            s_nov = [tok for tok in s_all if tok not in q_set]
+            if len(s_nov) < 4:
+                continue
+            s_vec = _tfidf_vector(s_nov, local_idf)
+            s_win = _sliding_window_support(c_toks, s_vec, max(35, min(80, len(s_nov) * 2)))
+            s_bi = [bg for bg in _bigrams(s_all) if (bg[0] not in q_set or bg[1] not in q_set)]
+            s_bi_sup = (sum(1 for bg in s_bi if bg in c_bi) / len(s_bi)) if s_bi else 0.0
+            cand = 0.45 * s_win + 0.55 * s_bi_sup
+            if cand > best_sent_score:
+                best_sent_score = cand
 
+    base = 0.45 * cos_sim + 0.30 * full_win_sup + 0.25 * bi_support
+    sent_blend = 0.35 * cos_sim + 0.40 * best_sent_score
+    return max(0.0, min(1.0, max(base, sent_blend)))
 
 def _normalize_answer(text: str) -> str:
     lowered = _PUNCT_RE.sub(" ", text.lower())
@@ -240,7 +300,7 @@ def audit_traces(
     records: list[TraceRecord],
     *,
     dup_threshold: float = 0.85,
-    util_threshold: float = 0.18,
+    util_threshold: float = 0.20,
     scorer: Scorer | None = None,
 ) -> AuditReport:
     """Audit a list of RAG traces and aggregate deterministic context metrics."""
@@ -296,7 +356,7 @@ def audit_traces(
             if scorer is not None:
                 g_score = max(0.0, min(1.0, float(scorer(chunk.text, rec.response))))
             else:
-                g_score = lexical_grounding_score(chunk.text, rec.response, idf=idf)
+                g_score = lexical_grounding_score(chunk.text, rec.response, idf=idf, query_text=rec.query)
 
             is_used = (not is_dup) and (g_score >= util_threshold)
 

@@ -247,3 +247,83 @@ def test_audit_validation_errors_and_report_json(tmp_path: Path, capsys: pytest.
     assert data["num_traces"] == 1
     assert data["chunk_utilization_rate"] == 1.0
     assert data["context_waste_ratio"] == 0.0
+
+
+def test_query_echo_chunk_not_marked_utilized() -> None:
+    query = "How do COBOL copybooks work in IBM WebSphere Transformation Extender?"
+    echo_chunk = "COBOL copybooks in IBM WebSphere Transformation Extender are discussed in this overview."
+    answer_chunk = (
+        "Import the copybook with the Type Tree Maker utility using fixed-length EBCDIC "
+        "record layouts and explicit PIC clause alignments."
+    )
+    response = (
+        "In IBM WebSphere Transformation Extender, COBOL copybooks are imported via the "
+        "Type Tree Maker utility using fixed-length EBCDIC record layouts and explicit PIC alignments."
+    )
+    assert lexical_grounding_score(echo_chunk, response, query_text=query) == 0.0
+    assert lexical_grounding_score(answer_chunk, response, query_text=query) >= 0.20
+
+    rec = TraceRecord(
+        query=query,
+        retrieved_chunks=[
+            RetrievedChunk(id="echo", text=echo_chunk),
+            RetrievedChunk(id="gold", text=answer_chunk),
+        ],
+        response=response,
+    )
+    rep = audit_traces([rec])
+    assert rep.traces[0].chunks[0].utilized is False
+    assert rep.traces[0].chunks[1].utilized is True
+
+
+def test_long_boilerplate_chunk_not_falsely_utilized() -> None:
+    query = "What causes Kafka consumer group rebalancing storms?"
+    boilerplate_sentences = [
+        "Enterprise platform administration guide section covering general cluster configuration and standard logging defaults.",
+        "Operators should verify network firewall rules, certificate expiration dates, disk mount quotas, and backup schedules.",
+        "Monitoring dashboards track CPU load, heap allocation, socket counts, thread pools, and garbage collection pauses.",
+        "Release notes document minor CLI flag renames, packaging checksums, container image tags, and upgrade checklists.",
+    ]
+    # 500+ words of unrelated boilerplate with a couple of scattered incidental words
+    long_boilerplate = " ".join(boilerplate_sentences * 14) + " timeout interval session."
+    grounded_chunk = (
+        "Rebalancing storms happen when slow message processing exceeds max.poll.interval.ms, "
+        "triggering the group coordinator to evict the consumer and revoke partition assignments."
+    )
+    response = (
+        "Rebalancing storms occur when slow message processing exceeds max.poll.interval.ms, "
+        "causing the group coordinator to evict the consumer and revoke partition assignments."
+    )
+    rec = TraceRecord(
+        query=query,
+        retrieved_chunks=[
+            RetrievedChunk(id="boilerplate", text=long_boilerplate),
+            RetrievedChunk(id="grounded", text=grounded_chunk),
+        ],
+        response=response,
+    )
+    rep = audit_traces([rec])
+    assert rep.traces[0].chunks[0].utilized is False
+    assert rep.traces[0].chunks[1].utilized is True
+
+
+def test_multi_sentence_response_grounds_distinct_chunks() -> None:
+    query = "Compare B-trees and LSM-trees for database storage."
+    c1 = "B-trees update fixed-size 8KB pages in place on disk, providing predictable point-lookup latency."
+    c2 = "LSM-trees append writes sequentially into an in-memory memtable and flush immutable SSTables."
+    c3 = "DNS resolvers cache AAAA records according to the authoritative TTL header."
+    response = (
+        "B-trees update fixed-size 8KB pages in place on disk for predictable point-lookup latency. "
+        "LSM-trees append writes sequentially into an in-memory memtable and flush immutable SSTables."
+    )
+    rec = TraceRecord(
+        query=query,
+        retrieved_chunks=[
+            RetrievedChunk(id="c1", text=c1),
+            RetrievedChunk(id="c2", text=c2),
+            RetrievedChunk(id="c3", text=c3),
+        ],
+        response=response,
+    )
+    rep = audit_traces([rec])
+    assert [c.utilized for c in rep.traces[0].chunks] == [True, True, False]

@@ -22,7 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     rep = sub.add_parser("report", help="Audit a single JSONL trace file.")
     rep.add_argument("trace", help="Path to JSONL trace file.")
     rep.add_argument("--dup-threshold", type=float, default=0.85, help="Near-duplicate similarity threshold (default: 0.85).")
-    rep.add_argument("--util-threshold", type=float, default=0.18, help="Chunk grounding threshold (default: 0.18).")
+    rep.add_argument("--util-threshold", type=float, default=0.20, help="Chunk grounding threshold (default: 0.20).")
     rep.add_argument("--json", action="store_true", dest="as_json", help="Emit report as JSON.")
 
     dif = sub.add_parser("diff", help="Compare two JSONL trace files side by side.")
@@ -30,7 +30,7 @@ def build_parser() -> argparse.ArgumentParser:
     dif.add_argument("optimized", help="Path to optimized JSONL trace file.")
     dif.add_argument("--out", type=Path, default=None, help="Write self-contained static HTML report to this path.")
     dif.add_argument("--dup-threshold", type=float, default=0.85, help="Near-duplicate similarity threshold (default: 0.85).")
-    dif.add_argument("--util-threshold", type=float, default=0.18, help="Chunk grounding threshold (default: 0.18).")
+    dif.add_argument("--util-threshold", type=float, default=0.20, help="Chunk grounding threshold (default: 0.20).")
     dif.add_argument("--json", action="store_true", dest="as_json", help="Emit diff as JSON.")
 
     return parser

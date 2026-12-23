@@ -4,6 +4,9 @@ Fetches real public RAG test traces (queries, retrieved documents, real LLM resp
 and ground-truth sentence utilization annotations) from Hugging Face Datasets Server
 using Python's standard library only (zero external dependencies, zero API keys, CPU-only).
 
+Reports metrics strictly per subset (never pooling variable-k position curves or
+adherence splits across subsets with different retrieval depths).
+
 Dataset: https://huggingface.co/datasets/galileo-ai/ragbench (License: CC-BY-4.0)
 Paper:   Friel et al., "RAGBench: Explainable Benchmark for Retrieval-Augmented Generation Systems" (2024)
 
@@ -16,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 from pathlib import Path
 import time
 import urllib.error
@@ -139,15 +141,21 @@ def evaluate_subset(
     traces: list[TraceRecord],
     meta: list[dict],
     dup_threshold: float = 0.85,
-    util_threshold: float = 0.18,
+    util_threshold: float = 0.20,
 ) -> dict:
     t0 = time.perf_counter()
     rep = audit_traces(traces, dup_threshold=dup_threshold, util_threshold=util_threshold)
     audit_seconds = time.perf_counter() - t0
 
     tp = fp = tn = fn = 0
+    gt_wasted_tokens = 0
+    total_ctx_tokens = 0
+    gt0_traces = 0
+    gt0_chunks = 0
+    gt0_fp_chunks = 0
     adh_true_curs: list[float] = []
     adh_false_curs: list[float] = []
+
     for tr_audit, m in zip(rep.traces, meta):
         gt_idxs = set(m["gt_utilized_doc_indices"])
         n_chunks = len(tr_audit.chunks)
@@ -157,9 +165,17 @@ def evaluate_subset(
             adh_true_curs.append(t_cur)
         elif m["adherence_score"] is False:
             adh_false_curs.append(t_cur)
+
+        is_gt0 = len(gt_idxs) == 0
+        if is_gt0:
+            gt0_traces += 1
+
         for c in tr_audit.chunks:
             pred = c.utilized
             gt = (c.rank - 1) in gt_idxs
+            total_ctx_tokens += c.tokens
+            if not gt:
+                gt_wasted_tokens += c.tokens
             if pred and gt:
                 tp += 1
             elif pred and not gt:
@@ -168,12 +184,26 @@ def evaluate_subset(
                 fn += 1
             else:
                 tn += 1
+            if is_gt0:
+                gt0_chunks += 1
+                if pred:
+                    gt0_fp_chunks += 1
 
     total = max(1, tp + fp + tn + fn)
     acc = (tp + tn) / total
     prec = tp / max(1, tp + fp)
     rec = tp / max(1, tp + fn)
     f1 = (2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
+    gt_cwr = (gt_wasted_tokens / total_ctx_tokens) if total_ctx_tokens > 0 else 0.0
+    cwr_gap_pp = (rep.context_waste_ratio - gt_cwr) * 100.0
+
+    adh_true_mean = (sum(adh_true_curs) / len(adh_true_curs)) if adh_true_curs else None
+    adh_false_mean = (sum(adh_false_curs) / len(adh_false_curs)) if adh_false_curs else None
+    adh_gap_pp = (
+        round((adh_true_mean - adh_false_mean) * 100.0, 2)
+        if (adh_true_mean is not None and adh_false_mean is not None)
+        else None
+    )
 
     return {
         "num_traces": rep.num_traces,
@@ -181,6 +211,8 @@ def evaluate_subset(
         "mean_chunks_per_trace": round(rep.mean_chunks_per_trace, 2),
         "chunk_utilization_rate": round(rep.chunk_utilization_rate, 6),
         "context_waste_ratio": round(rep.context_waste_ratio, 6),
+        "gt_context_waste_ratio": round(gt_cwr, 6),
+        "cwr_gap_pp": round(cwr_gap_pp, 2),
         "duplicate_chunk_rate": round(rep.duplicate_chunk_rate, 6),
         "mean_prompt_tokens": round(rep.mean_prompt_tokens, 1),
         "mean_wasted_tokens": round(rep.mean_wasted_tokens, 1),
@@ -198,11 +230,18 @@ def evaluate_subset(
             "fn": fn,
             "tn": tn,
         },
+        "gt_zero_traces": {
+            "traces": gt0_traces,
+            "chunks": gt0_chunks,
+            "fp_chunks": gt0_fp_chunks,
+            "fp_rate": round(gt0_fp_chunks / max(1, gt0_chunks), 4),
+        },
         "adherence_split": {
             "adherent_count": len(adh_true_curs),
-            "adherent_mean_cur": round(sum(adh_true_curs) / len(adh_true_curs), 4) if adh_true_curs else None,
+            "adherent_mean_cur": round(adh_true_mean, 4) if adh_true_mean is not None else None,
             "non_adherent_count": len(adh_false_curs),
-            "non_adherent_mean_cur": round(sum(adh_false_curs) / len(adh_false_curs), 4) if adh_false_curs else None,
+            "non_adherent_mean_cur": round(adh_false_mean, 4) if adh_false_mean is not None else None,
+            "gap_pp": adh_gap_pp,
         },
     }
 
@@ -216,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--split", default="test", help="Dataset split (default: test).")
     parser.add_argument("--dup-threshold", type=float, default=0.85)
-    parser.add_argument("--util-threshold", type=float, default=0.18)
+    parser.add_argument("--util-threshold", type=float, default=0.20)
     parser.add_argument("--cache-dir", type=Path, default=None, help="Optional local cache directory for raw HF rows.")
     parser.add_argument("--save-results", type=Path, default=None, help="Write JSON summary to this path.")
     parser.add_argument(
@@ -227,39 +266,35 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     subsets = [s.strip() for s in args.subsets.split(",") if s.strip()]
-    all_traces: list[TraceRecord] = []
-    all_meta: list[dict] = []
     by_subset: dict[str, dict] = {}
     traces_by_subset: dict[str, list[TraceRecord]] = {}
+    total_traces = 0
+    total_chunks = 0
+    total_seconds = 0.0
 
     for subset in subsets:
         rows = fetch_ragbench_split(subset, split=args.split, cache_dir=args.cache_dir)
         traces, meta = _rows_to_traces(rows, subset)
         traces_by_subset[subset] = traces
-        all_traces.extend(traces)
-        all_meta.extend(meta)
         stats = evaluate_subset(
             traces, meta, dup_threshold=args.dup_threshold, util_threshold=args.util_threshold
         )
         by_subset[subset] = stats
+        total_traces += stats["num_traces"]
+        total_chunks += stats["total_chunks"]
+        total_seconds += stats["audit_seconds"]
+        gt = stats["ragbench_gt_agreement"]
+        gt0 = stats["gt_zero_traces"]
         print(
-            f"[{subset}] traces={stats['num_traces']} chunks={stats['total_chunks']} "
-            f"CUR={stats['chunk_utilization_rate']*100:.1f}% CWR={stats['context_waste_ratio']*100:.1f}% "
-            f"dup={stats['duplicate_chunk_rate']*100:.2f}% prompt_tok={stats['mean_prompt_tokens']:.1f} "
-            f"wasted_tok={stats['mean_wasted_tokens']:.1f} GT_Acc={stats['ragbench_gt_agreement']['accuracy']*100:.1f}% "
-            f"GT_F1={stats['ragbench_gt_agreement']['f1']*100:.1f}% ({stats['audit_seconds']:.2f}s)"
+            f"[{subset:10s}] n={stats['num_traces']:3d} k={stats['mean_chunks_per_trace']:.2f} "
+            f"CUR={stats['chunk_utilization_rate']*100:5.1f}% "
+            f"CWR={stats['context_waste_ratio']*100:5.1f}% (GT={stats['gt_context_waste_ratio']*100:5.1f}%, gap={stats['cwr_gap_pp']:+5.1f}pp) "
+            f"dup={stats['duplicate_chunk_rate']*100:5.2f}% "
+            f"Acc={gt['accuracy']*100:5.1f}% P={gt['precision']*100:5.1f}% R={gt['recall']*100:5.1f}% F1={gt['f1']*100:5.1f}% "
+            f"GT0_FP={gt0['fp_chunks']}/{gt0['chunks']} ({gt0['fp_rate']*100:.1f}%) [{stats['audit_seconds']:.2f}s]"
         )
 
-    pooled = evaluate_subset(
-        all_traces, all_meta, dup_threshold=args.dup_threshold, util_threshold=args.util_threshold
-    )
-    print(
-        f"\n[POOLED] traces={pooled['num_traces']} chunks={pooled['total_chunks']} "
-        f"CUR={pooled['chunk_utilization_rate']*100:.1f}% CWR={pooled['context_waste_ratio']*100:.1f}% "
-        f"dup={pooled['duplicate_chunk_rate']*100:.2f}% prompt_tok={pooled['mean_prompt_tokens']:.1f} "
-        f"wasted_tok={pooled['mean_wasted_tokens']:.1f} GT_Acc={pooled['ragbench_gt_agreement']['accuracy']*100:.1f}% "
-        f"GT_F1={pooled['ragbench_gt_agreement']['f1']*100:.1f}% ({pooled['audit_seconds']:.2f}s)"
-    )
+    print(f"\nTotal audited: {total_traces:,} traces, {total_chunks:,} chunks in {total_seconds:.2f}s on CPU (per-subset reporting only; no variable-k pooling).")
 
     output = {
         "dataset": DATASET_ID,
@@ -268,7 +303,11 @@ def main(argv: list[str] | None = None) -> int:
         "subsets": subsets,
         "dup_threshold": args.dup_threshold,
         "util_threshold": args.util_threshold,
-        "pooled": pooled,
+        "totals": {
+            "num_traces": total_traces,
+            "total_chunks": total_chunks,
+            "audit_seconds": round(total_seconds, 3),
+        },
         "by_subset": by_subset,
     }
 
